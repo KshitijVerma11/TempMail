@@ -1,0 +1,33 @@
+{
+  "name": "private-temp-mail-smtp",
+  "version": "1.0.0",
+  "description": "Private Temp & Business Mail system with built-in SMTP engine, OTP detection, 10s auto-refresh, and original email formatting",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node src/index.js",
+    "test:send": "node scripts/send-test-mail.js"
+  },
+  "keywords": [
+    "temp-mail",
+    "smtp-server",
+    "otp-extractor",
+    "business-mail",
+    "disposable-email"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2",
+    "mailparser": "^3.7.1",
+    "nodemailer": "^6.9.13",
+    "smtp-server": "^3.13.3",
+    "sqlite3": "^5.1.7",
+    "uuid": "^9.0.1",
+    "ws": "^8.17.0"
+  }
+}

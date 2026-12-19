@@ -1,0 +1,4 @@
+mail.vinxa.in, vinxa.in {
+    encode gzip zstd
+    reverse_proxy 127.0.0.1:3000
+}

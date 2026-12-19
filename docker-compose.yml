@@ -1,0 +1,24 @@
+services:
+  tempmail:
+    build: .
+    container_name: tempmail-pro
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      # Bind web UI to localhost only — terminate TLS via Caddy or Nginx
+      - "127.0.0.1:3000:3000"
+      # Map standard public MX port 25 to unprivileged container port 2525
+      - "25:2525"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - SMTP_PORT=2525
+      - SMTP_HOST=0.0.0.0
+      - DB_PATH=/app/data/mailbox.db
+    volumes:
+      - ./data:/app/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

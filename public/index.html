@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TempMail Pro — Private Ingestion & Business Mail (vinxa.in)</title>
+  <meta name="description" content="Self-hosted private temp mail and business email ingestion platform with built-in SMTP, OTP detection, and original HTML rendering.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Lucide Icons (pinned version) -->
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="dark-theme">
+
+  <!-- ================= AUTH GATE MODAL ================= -->
+  <div id="authModal" class="modal-backdrop">
+    <div class="modal-card auth-card">
+      <div class="auth-header">
+        <div class="logo-badge">
+          <i data-lucide="shield-check"></i>
+        </div>
+        <h2>Private Mailbox Access</h2>
+        <p>Enter your master password to access <code>vinxa.in</code></p>
+      </div>
+      <form id="authForm" class="auth-form" onsubmit="handleLogin(event)">
+        <div class="input-group">
+          <label for="masterPassword">Master Password</label>
+          <div class="password-input-wrapper">
+            <input type="password" id="masterPassword" placeholder="••••••••" required autocomplete="current-password">
+            <button type="button" class="btn-icon toggle-password" onclick="togglePasswordVisibility('masterPassword')" title="Show/Hide">
+              <i data-lucide="eye"></i>
+            </button>
+          </div>
+        </div>
+        <div id="authError" class="alert-box error hidden"></div>
+        <button type="submit" id="loginBtn" class="btn btn-primary btn-block">
+          <span>Unlock Mailbox</span>
+          <i data-lucide="arrow-right"></i>
+        </button>
+      </form>
+      <div class="auth-footer">
+        <span>Self-hosted & secure SMTP server for personal use</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APP LAYOUT ================= -->
+  <div id="appContainer" class="app-layout hidden">
+    
+    <!-- TOP NAVIGATION BAR -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-logo">
+          <i data-lucide="mail"></i>
+        </div>
+        <div class="brand-text">
+          <h1>TempMail <span>PRO</span></h1>
+          <span class="badge badge-domain" id="domainBadge">mail.vinxa.in</span>
+        </div>
+      </div>
+
+      <!-- ACTIVE ADDRESS CONTROL BAR -->
+      <div class="active-address-bar">
+        <div class="address-input-group">
+          <div class="prefix-input-wrap">
+            <i data-lucide="at-sign" class="prefix-icon"></i>
+            <input type="text" id="customAliasInput" placeholder="custom-username" title="Type any alias">
+          </div>
+          <span class="domain-separator">@</span>
+          <select id="domainSelect" class="domain-select" title="Choose domain">
+            <option value="mail.vinxa.in">mail.vinxa.in</option>
+            <option value="vinxa.in">vinxa.in</option>
+          </select>
+        </div>
+
+        <button class="btn btn-accent" id="copyAddressBtn" onclick="copyCurrentAddress()" title="Copy Full Email Address">
+          <i data-lucide="copy"></i>
+          <span>Copy</span>
+        </button>
+
+        <button class="btn btn-secondary" id="randomAddressBtn" onclick="generateRandomAddress()" title="Generate Random Alias">
+          <i data-lucide="shuffle"></i>
+          <span>Random</span>
+        </button>
+
+        <button class="btn btn-outline" id="catchAllToggleBtn" onclick="toggleCatchAll()" title="View all incoming domain emails">
+          <i data-lucide="inbox"></i>
+          <span id="catchAllText">Catch-All (All)</span>
+        </button>
+      </div>
+
+      <!-- TIMER & UTILITY CONTROLS -->
+      <div class="header-controls">
+        <!-- 10-Second Countdown Timer -->
+        <div class="reload-timer-widget" id="reloadWidget" onclick="triggerManualReload()" title="Click to refresh now (Auto-reloads every 10s)">
+          <svg class="progress-ring" width="36" height="36">
+            <circle class="progress-ring__circle-bg" stroke="rgba(255,255,255,0.1)" stroke-width="3" cx="18" cy="18" r="14" fill="transparent"/>
+            <circle id="timerRing" class="progress-ring__circle" stroke="#6366f1" stroke-width="3" cx="18" cy="18" r="14" fill="transparent" stroke-dasharray="87.96" stroke-dashoffset="0"/>
+          </svg>
+          <span class="timer-number" id="countdownSecs">10</span>
+          <div class="reload-icon-hover">
+            <i data-lucide="refresh-cw"></i>
+          </div>
+        </div>
+
+        <!-- Audio Alert Toggle -->
+        <button class="btn-icon" id="soundToggleBtn" onclick="toggleSound()" title="Sound Notification Toggle">
+          <i data-lucide="volume-2" id="soundIcon"></i>
+        </button>
+
+        <!-- Stats / Overview Modal Trigger -->
+        <button class="btn-icon" onclick="openStatsModal()" title="System Stats & Active Mailboxes">
+          <i data-lucide="bar-chart-2"></i>
+        </button>
+
+        <!-- Change Password / Settings -->
+        <button class="btn-icon" onclick="openSettingsModal()" title="Security & Password">
+          <i data-lucide="settings"></i>
+        </button>
+
+        <!-- Logout -->
+        <button class="btn-icon logout-btn" onclick="logout()" title="Lock Mailbox">
+          <i data-lucide="log-out"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN 3-PANE WORKSPACE -->
+    <main class="app-workspace">
+      
+      <!-- LEFT SIDEBAR: Mailboxes & Filters -->
+      <aside class="sidebar-panel">
+        <div class="sidebar-search">
+          <i data-lucide="search"></i>
+          <input type="text" id="searchInput" placeholder="Search sender, subject, OTP..." oninput="handleSearch(this.value)">
+        </div>
+
+        <div class="sidebar-section-title">
+          <span>FILTERS</span>
+        </div>
+        <div class="filter-pills">
+          <button class="filter-pill active" data-filter="all" onclick="setFilter('all')">
+            <i data-lucide="mail"></i> All Mails
+            <span class="pill-count" id="countAll">0</span>
+          </button>
+          <button class="filter-pill" data-filter="otp" onclick="setFilter('otp')">
+            <i data-lucide="key"></i> With OTP Codes
+            <span class="pill-count" id="countOtp">0</span>
+          </button>
+          <button class="filter-pill" data-filter="unread" onclick="setFilter('unread')">
+            <i data-lucide="bell"></i> Unread
+            <span class="pill-count" id="countUnread">0</span>
+          </button>
+          <button class="filter-pill" data-filter="attachments" onclick="setFilter('attachments')">
+            <i data-lucide="paperclip"></i> Attachments
+            <span class="pill-count" id="countAttachments">0</span>
+          </button>
+        </div>
+
+        <div class="sidebar-section-title active-mailboxes-header">
+          <span>ACTIVE MAILBOXES</span>
+          <button class="btn-text-tiny" onclick="loadStats()" title="Refresh List">
+            <i data-lucide="rotate-ccw"></i>
+          </button>
+        </div>
+        <div class="active-mailboxes-list" id="activeMailboxesList">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- System Quick Status -->
+        <div class="sidebar-footer">
+          <div class="smtp-indicator">
+            <span class="status-dot online"></span>
+            <span class="smtp-label">SMTP Receiver Active</span>
+          </div>
+          <div class="smtp-sublabel" id="smtpSublabel">Listening on :25</div>
+        </div>
+      </aside>
+
+      <!-- CENTER COLUMN: Email List View -->
+      <section class="email-list-panel">
+        <div class="list-header">
+          <div class="list-title-wrap">
+            <h2 id="currentInboxTitle">Inbox</h2>
+            <span class="current-address-label" id="currentAddressSubtitle">All Messages</span>
+          </div>
+          <div class="list-actions">
+            <button class="btn btn-sm btn-ghost" onclick="clearCurrentMailbox()" title="Clear Emails">
+              <i data-lucide="trash-2"></i>
+              <span>Clear</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="email-items-container" id="emailItemsContainer">
+          <!-- Dynamic Email Cards -->
+          <div class="empty-state" id="emptyState">
+            <div class="empty-icon">
+              <i data-lucide="inbox"></i>
+            </div>
+            <h3>Waiting for incoming emails...</h3>
+            <p>Send an email or OTP to your address above. It will appear here within seconds!</p>
+            <div class="empty-quick-hint">
+              <span>Auto-refreshing every 10 seconds</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: Detail Reading & Formats Pane -->
+      <section class="email-detail-panel" id="emailDetailPanel">
+        <div class="no-selection-state" id="noSelectionState">
+          <div class="no-selection-icon">
+            <i data-lucide="mail-open"></i>
+          </div>
+          <h3>Select an email to read</h3>
+          <p>Full HTML rendering, OTP highlighting, headers, and raw MIME viewer will load here.</p>
+        </div>
+
+        <div class="detail-content-wrap hidden" id="detailContentWrap">
+          <!-- DETAIL TOP BAR -->
+          <div class="detail-top-bar">
+            <div class="detail-actions-left">
+              <button class="btn btn-sm btn-outline" onclick="closeDetailViewMobile()">
+                <i data-lucide="chevron-left"></i> Back
+              </button>
+              <div class="view-mode-tabs">
+                <button class="tab-btn active" onclick="switchViewTab('html')" id="tabHtml">
+                  <i data-lucide="layout"></i> Rendered HTML
+                </button>
+                <button class="tab-btn" onclick="switchViewTab('text')" id="tabText">
+                  <i data-lucide="file-text"></i> Plain Text
+                </button>
+                <button class="tab-btn" onclick="switchViewTab('headers')" id="tabHeaders">
+                  <i data-lucide="code"></i> Headers & MIME
+                </button>
+              </div>
+            </div>
+
+            <div class="detail-actions-right">
+              <button class="btn btn-sm btn-secondary" onclick="downloadRawEml()" title="Download original .eml file">
+                <i data-lucide="download"></i>
+                <span>Export .EML</span>
+              </button>
+              <button class="btn btn-sm btn-danger" onclick="deleteCurrentEmail()" title="Delete this email">
+                <i data-lucide="trash-2"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- SMART OTP CALLOUT BANNER (If OTP present) -->
+          <div id="otpHighlightBanner" class="otp-banner hidden">
+            <div class="otp-banner-left">
+              <div class="otp-sparkle-icon">
+                <i data-lucide="key-round"></i>
+              </div>
+              <div>
+                <div class="otp-banner-title">VERIFICATION CODE DETECTED</div>
+                <div class="otp-code-value" id="otpValueDisplay">000000</div>
+              </div>
+            </div>
+            <button class="btn btn-primary copy-otp-btn" onclick="copyDetectedOtp()">
+              <i data-lucide="copy"></i>
+              <span>Copy Code</span>
+            </button>
+          </div>
+
+          <!-- ACTION LINKS STRIP (If verification links detected) -->
+          <div id="actionLinksStrip" class="action-links-strip hidden">
+            <div class="action-strip-header">
+              <i data-lucide="external-link"></i>
+              <span>Detected Quick Action Links:</span>
+            </div>
+            <div class="action-links-list" id="actionLinksList"></div>
+          </div>
+
+          <!-- EMAIL METADATA HEADER -->
+          <div class="detail-meta-card">
+            <div class="meta-row-main">
+              <div class="sender-avatar" id="senderAvatar">?</div>
+              <div class="sender-details">
+                <div class="detail-subject" id="detailSubject">Subject</div>
+                <div class="detail-sender-line">
+                  <span class="sender-name" id="detailFromName">Sender Name</span>
+                  <span class="sender-email" id="detailFromAddr">&lt;sender@domain.com&gt;</span>
+                </div>
+                <div class="detail-recipient-line">
+                  <span>To: </span>
+                  <span class="recipient-tag" id="detailToAddr">you@mail.vinxa.in</span>
+                  <span class="detail-timestamp" id="detailDate">Timestamp</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- ATTACHMENTS STRIP -->
+            <div id="detailAttachmentsWrap" class="attachments-wrap hidden">
+              <div class="attachments-title">
+                <i data-lucide="paperclip"></i>
+                <span>Attachments (<span id="attachmentsCount">0</span>):</span>
+              </div>
+              <div class="attachments-chips" id="attachmentsChips"></div>
+            </div>
+          </div>
+
+          <!-- TAB 1: RENDERED SANDBOXED HTML -->
+          <div class="view-tab-pane active" id="paneHtml">
+            <div class="iframe-container">
+              <iframe id="emailHtmlFrame" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Email Body"></iframe>
+            </div>
+          </div>
+
+          <!-- TAB 2: PLAIN TEXT -->
+          <div class="view-tab-pane" id="paneText">
+            <pre class="plain-text-box" id="plainTextBox"></pre>
+          </div>
+
+          <!-- TAB 3: HEADERS & MIME -->
+          <div class="view-tab-pane" id="paneHeaders">
+            <div class="headers-toolbar">
+              <button class="btn btn-sm btn-ghost" onclick="copyRawMime()">
+                <i data-lucide="copy"></i> Copy Raw Headers
+              </button>
+            </div>
+            <pre class="raw-headers-box" id="rawHeadersBox"></pre>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ================= STATS MODAL ================= -->
+  <div id="statsModal" class="modal-backdrop hidden">
+    <div class="modal-card stats-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="activity"></i>
+          <h3>System & Ingestion Overview</h3>
+        </div>
+        <button class="btn-icon" onclick="closeStatsModal()">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-number" id="statTotalEmails">0</div>
+          <div class="stat-label">Total Ingested</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-number" id="statUnreadEmails">0</div>
+          <div class="stat-label">Unread Mails</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-number" id="statActiveBoxes">0</div>
+          <div class="stat-label">Active Aliases</div>
+        </div>
+      </div>
+
+      <div class="stats-section">
+        <h4>Configured Domains</h4>
+        <div class="domain-tag-list" id="statsDomainsList"></div>
+      </div>
+
+      <div class="stats-section">
+        <h4>Recent OTP Highlights</h4>
+        <div class="recent-otp-list" id="recentOtpList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= SETTINGS / PASSWORD MODAL ================= -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <i data-lucide="shield"></i>
+          <h3>Security & Settings</h3>
+        </div>
+        <button class="btn-icon" onclick="closeSettingsModal()">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+      <form onsubmit="handleChangePassword(event)">
+        <div class="input-group">
+          <label for="currentPass">Current Master Password</label>
+          <input type="password" id="currentPass" required>
+        </div>
+        <div class="input-group">
+          <label for="newPass">New Master Password</label>
+          <input type="password" id="newPass" required minlength="8">
+        </div>
+        <div id="settingsAlert" class="alert-box hidden"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="closeSettingsModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- JAVASCRIPT APPLICATION SCRIPTS -->
+  <script src="js/auth.js"></script>
+  <script src="js/mailView.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+  </script>
+</body>
+</html>
