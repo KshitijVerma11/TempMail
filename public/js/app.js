@@ -20,6 +20,7 @@ let state = {
 // WebSocket instance
 let socket = null;
 let wsReconnectTimeout = null;
+let emptyStateTemplate = null;
 
 // Initialize when DOM loaded
 document.addEventListener('DOMContentLoaded', async () => {
@@ -211,7 +212,10 @@ async function refreshEmails(isSilent = false) {
 
 function renderEmailList() {
   const container = document.getElementById('emailItemsContainer');
-  const emptyState = document.getElementById('emptyState');
+  if (!emptyStateTemplate) {
+    emptyStateTemplate = document.getElementById('emptyState');
+  }
+  const emptyState = emptyStateTemplate;
 
   let filtered = [...state.emails];
   if (state.currentFilter === 'otp') {
@@ -224,12 +228,16 @@ function renderEmailList() {
 
   if (filtered.length === 0) {
     container.innerHTML = '';
-    container.appendChild(emptyState);
-    emptyState.classList.remove('hidden');
+    if (emptyState) {
+      container.appendChild(emptyState);
+      emptyState.classList.remove('hidden');
+    }
     return;
   }
 
-  emptyState.classList.add('hidden');
+  if (emptyState) {
+    emptyState.classList.add('hidden');
+  }
   container.innerHTML = '';
 
   filtered.forEach(email => {
@@ -237,7 +245,7 @@ function renderEmailList() {
     card.className = `email-card ${!email.isRead ? 'unread' : ''} ${state.selectedEmailId === email.id ? 'active' : ''}`;
     card.onclick = () => selectEmail(email.id);
 
-    const timeAgo = formatTimeAgo(new Date(email.createdAt || email.date));
+    const timeAgo = formatTimeAgo(parseServerDate(email.createdAt || email.date));
 
     card.innerHTML = `
       <div class="card-top-row">
@@ -282,18 +290,30 @@ async function selectEmail(id) {
   renderEmailList();
 
   try {
-    const res = await fetch(`/api/emails/${id}`, {
+    const res = await fetch(`/api/emails/${encodeURIComponent(id)}`, {
       headers: authHeaders()
     });
-    const data = await res.json();
-    if (data.success && data.email) {
-      renderEmailDetail(data.email);
-      const item = state.emails.find(e => e.id === id);
-      if (item) item.isRead = true;
-      updateFilterCounts();
+
+    if (res.status === 401) {
+      clearAuthToken();
+      showAuthModal();
+      return;
     }
+
+    const data = await res.json();
+    if (!res.ok || !data.success || !data.email) {
+      console.error('[Mail] Failed to load email:', res.status, data);
+      showToast(data.error || `Failed to load email (HTTP ${res.status})`, 'error');
+      return;
+    }
+
+    renderEmailDetail(data.email);
+    const item = state.emails.find(e => e.id === id);
+    if (item) item.isRead = true;
+    updateFilterCounts();
   } catch (err) {
-    showToast('Failed to load email details', 'error');
+    console.error('[Mail] Error opening email:', err);
+    showToast(`Failed to load email details: ${err.message}`, 'error');
   }
 }
 
@@ -628,6 +648,15 @@ function showToast(message, type = 'info') {
     toast.style.transition = 'all 0.3s ease';
     setTimeout(() => toast.remove(), 300);
   }, 4000);
+}
+
+function parseServerDate(dateStr) {
+  if (!dateStr) return new Date();
+  // SQLite datetime('now') returns UTC 'YYYY-MM-DD HH:MM:SS' without 'Z'
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(dateStr)) {
+    return new Date(dateStr.replace(' ', 'T') + 'Z');
+  }
+  return new Date(dateStr);
 }
 
 function formatTimeAgo(date) {
